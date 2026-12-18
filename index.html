@@ -390,8 +390,12 @@
       aiScanBtn.disabled = true;
 
       try {
-        for (const canvas of canvases) {
-          const base64Image = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+        for (let i = 0; i < canvases.length; i++) {
+          const canvas = canvases[i];
+          aiScanBtn.textContent = `⏳ Scanning (${i + 1}/${canvases.length})...`;
+
+          // Higher JPEG quality helps the AI align boxes much more accurately
+          const base64Image = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
 
           const promptText = `
             Find ONLY important performance markings on this sheet music page:
@@ -413,6 +417,11 @@
             "box_2d": [ymin, xmin, ymax, xmax] normalized 0 to 1000 tightly around the symbol itself.
           `;
 
+          // Pause briefly between pages to avoid hitting free-tier rate limits
+          if (i > 0) {
+            await new Promise((r) => setTimeout(r, 1500));
+          }
+
           const response = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
             {
@@ -430,7 +439,10 @@
             }
           );
 
-          if (!response.ok) throw new Error("API request failed");
+          if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            throw new Error(`Page ${i + 1}: ${errData?.error?.message || `HTTP ${response.status}`}`);
+          }
 
           const data = await response.json();
           const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -444,15 +456,22 @@
 
           markings.forEach((item) => {
             const [ymin, xmin, ymax, xmax] = item.box_2d;
+            const pad = 6; // Makes each highlight box slightly larger & easier to spot
+            const top = Math.max(0, ymin - pad);
+            const left = Math.max(0, xmin - pad);
+            const bottom = Math.min(1000, ymax + pad);
+            const right = Math.min(1000, xmax + pad);
+
             const box = document.createElement("div");
             box.className = "ai-box";
             box.title = item.label;
 
             box.style.position = "absolute";
-            box.style.top = `${ymin / 10}%`;
-            box.style.left = `${xmin / 10}%`;
-            box.style.height = `${(ymax - ymin) / 10}%`;
-            box.style.width = `${(xmax - xmin) / 10}%`;
+            box.style.boxSizing = "border-box";
+            box.style.top = `${top / 10}%`;
+            box.style.left = `${left / 10}%`;
+            box.style.height = `${(bottom - top) / 10}%`;
+            box.style.width = `${(right - left) / 10}%`;
             box.style.border = "2px solid #ff4757";
             box.style.backgroundColor = "rgba(255, 223, 0, 0.28)";
             box.style.borderRadius = "4px";
@@ -465,7 +484,7 @@
         aiScanBtn.textContent = "✨ Done!";
       } catch (err) {
         console.error(err);
-        alert("Could not scan markings. Double-check your API key or internet connection.");
+        alert(`Scan error: ${err.message}`);
         aiScanBtn.textContent = "✨ AI Highlight";
       } finally {
         aiScanBtn.disabled = false;
