@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TempoScroll — Auto-Scrolling Sheet Music</title>
+  <!-- Load PDF.js from CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #121218;
+      --panel: #1e1e28;
+      --accent: #6c5ce7;
+      --accent-hover: #8075f0;
+      --text: #f5f5f7;
+      --muted: #9a9ab0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Control Bar */
+    .toolbar {
+      background: var(--panel);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid #2e2e3e;
+      z-index: 100;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 1.1rem;
+      letter-spacing: -0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+      font-size: 0.9rem;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #2e2e3e;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #3d3d52;
+    }
+
+    .slider-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+      width: 130px;
+      cursor: pointer;
+    }
+
+    .speed-badge {
+      background: #121218;
+      color: var(--text);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+      min-width: 72px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    /* Hide default file input */
+    #fileInput {
+      display: none;
+    }
+
+    /* PDF Viewer Area */
+    #viewer {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 0 300px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      scroll-behavior: auto;
+      position: relative;
+    }
+
+    .page-canvas {
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      background: white;
+      border-radius: 4px;
+      max-width: 92%;
+      height: auto;
+    }
+
+    .empty-state {
+      margin-top: 15vh;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .empty-state h2 {
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    /* 3-2-1 Countdown Overlay */
+    #countdownOverlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(18, 18, 24, 0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 7rem;
+      font-weight: 800;
+      color: var(--accent);
+      z-index: 200;
+      pointer-events: none;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <div class="brand">🎵 TempoScroll</div>
+
+    <div class="controls">
+      <input type="file" id="fileInput" accept="application/pdf" />
+      <button class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">
+        Upload PDF
+      </button>
+
+      <div class="slider-group">
+        <label for="speedSlider">Scroll Speed</label>
+        <input type="range" id="speedSlider" min="10" max="200" value="45" />
+        <span class="speed-badge" id="speedValue">45 px/s</span>
+      </div>
+
+      <button class="btn" id="playBtn" disabled>▶ Play (3s Count-In)</button>
+      <button class="btn btn-secondary" id="resetBtn" disabled>↺ Top</button>
+    </div>
+
+    <div class="hint">Space = Play/Pause &nbsp;|&nbsp; ↑/↓ = Speed</div>
+  </div>
+
+  <div id="viewer">
+    <div class="empty-state" id="emptyState">
+      <h2>Upload your sheet music PDF</h2>
+      <p>Set your scroll speed, hit Play, and play hands-free.</p>
+    </div>
+  </div>
+
+  <div id="countdownOverlay">3</div>
+
+  <script>
+    // Configure PDF.js worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+    const fileInput = document.getElementById("fileInput");
+    const viewer = document.getElementById("viewer");
+    const emptyState = document.getElementById("emptyState");
+    const speedSlider = document.getElementById("speedSlider");
+    const speedValue = document.getElementById("speedValue");
+    const playBtn = document.getElementById("playBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const countdownOverlay = document.getElementById("countdownOverlay");
+
+    let isScrolling = false;
+    let isCountingDown = false;
+    let lastTime = null;
+    let animationFrameId = null;
+    let scrollAccumulator = 0; // Allows super smooth sub-pixel scrolling
+
+    // Update speed label
+    speedSlider.addEventListener("input", () => {
+      speedValue.textContent = `${speedSlider.value} px/s`;
+    });
+
+    // Handle PDF Upload
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file || file.type !== "application/pdf") return;
+
+      stopScrolling();
+      viewer.innerHTML = "";
+      emptyState.style.display = "none";
+
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 1.5 });
+
+        const canvas = document.createElement("canvas");
+        canvas.className = "page-canvas";
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+
+        const ctx = canvas.getContext("2d");
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        viewer.appendChild(canvas);
+      }
+
+      playBtn.disabled = false;
+      resetBtn.disabled = false;
+      viewer.scrollTop = 0;
+    });
+
+    // Smooth auto-scroll loop using requestAnimationFrame
+    function scrollStep(timestamp) {
+      if (!isScrolling) return;
+      if (!lastTime) lastTime = timestamp;
+
+      const deltaSeconds = (timestamp - lastTime) / 1000;
+      lastTime = timestamp;
+
+      const pixelsPerSecond = Number(speedSlider.value);
+      scrollAccumulator += pixelsPerSecond * deltaSeconds;
+
+      if (scrollAccumulator >= 1) {
+        const moveBy = Math.floor(scrollAccumulator);
+        viewer.scrollTop += moveBy;
+        scrollAccumulator -= moveBy;
+      }
+
+      // Stop automatically at bottom
+      if (viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 2) {
+        stopScrolling();
+        return;
+      }
+
+      animationFrameId = requestAnimationFrame(scrollStep);
+    }
+
+    function startScrollingWithCountdown() {
+      if (isCountingDown || isScrolling) return;
+      isCountingDown = true;
+      let count = 3;
+      countdownOverlay.textContent = count;
+      countdownOverlay.style.display = "flex";
+
+      const timer = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownOverlay.textContent = count;
+        } else {
+          clearInterval(timer);
+          countdownOverlay.style.display = "none";
+          isCountingDown = false;
+          isScrolling = true;
+          lastTime = null;
+          playBtn.textContent = "⏸ Pause";
+          animationFrameId = requestAnimationFrame(scrollStep);
+        }
+      }, 800);
+    }
+
+    function stopScrolling() {
+      isScrolling = false;
+      isCountingDown = false;
+      countdownOverlay.style.display = "none";
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      playBtn.textContent = "▶ Play (3s Count-In)";
+    }
+
+    playBtn.addEventListener("click", () => {
+      if (isScrolling) {
+        stopScrolling();
+      } else {
+        startScrollingWithCountdown();
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      stopScrolling();
+      viewer.scrollTop = 0;
+    });
+
+    // Keyboard shortcuts: Space = Play/Pause, Arrows = Speed
+    window.addEventListener("keydown", (e) => {
+      if (playBtn.disabled) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        playBtn.click();
+      } else if (e.code === "ArrowUp") {
+        e.preventDefault();
+        speedSlider.value = Math.min(200, Number(speedSlider.value) + 5);
+        speedValue.textContent = `${speedSlider.value} px/s`;
+      } else if (e.code === "ArrowDown") {
+        e.preventDefault();
+        speedSlider.value = Math.max(10, Number(speedSlider.value) - 5);
+        speedValue.textContent = `${speedSlider.value} px/s`;
+      }
+    });
+  </script>
+</body>
+</html>
