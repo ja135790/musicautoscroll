@@ -219,6 +219,7 @@
     const playBtn = document.getElementById("playBtn");
     const resetBtn = document.getElementById("resetBtn");
     const countdownOverlay = document.getElementById("countdownOverlay");
+    const aiScanBtn = document.getElementById("aiScanBtn");
 
     let isScrolling = false;
     let isCountingDown = false;
@@ -358,7 +359,6 @@
       
     });
     // --- AI Highlight Markings Feature ---
-    const aiScanBtn = document.getElementById("aiScanBtn");
 
     aiScanBtn.addEventListener("click", async () => {
       let apiKey = localStorage.getItem("gemini_api_key");
