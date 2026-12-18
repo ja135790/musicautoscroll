@@ -253,6 +253,7 @@
         canvas.height = viewport.height;
 
         const ctx = canvas.getContext("2d");
+        await page.render({ canvasContext: ctx, viewport }).promise;
         const wrapper = document.createElement("div");
         wrapper.style.position = "relative";
         wrapper.style.display = "inline-block";
