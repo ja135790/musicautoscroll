@@ -245,12 +245,18 @@
       viewer.innerHTML = "";
       emptyState.style.display = "none";
 
+      // Show a quick loading message while pages render
+      playBtn.textContent = "⏳ Loading PDF...";
+      playBtn.disabled = true;
+      resetBtn.disabled = true;
+      aiScanBtn.disabled = true;
+
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
 
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
         const page = await pdf.getPage(pageNum);
-        const viewport = page.getViewport({ scale: 1.5 });
+        const viewport = page.getViewport({ scale: 1.25 }); // Faster on Chromebooks
 
         const canvas = document.createElement("canvas");
         canvas.className = "page-canvas";
@@ -265,12 +271,18 @@
         wrapper.style.display = "inline-block";
         wrapper.appendChild(canvas);
         viewer.appendChild(wrapper);
+
+        // Unlock Play & Top immediately after Page 1 is ready!
+        if (pageNum === 1) {
+          playBtn.textContent = "▶ Play (3s Count-In)";
+          playBtn.disabled = false;
+          resetBtn.disabled = false;
+          viewer.scrollTop = 0;
+        }
       }
 
-      playBtn.disabled = false;
-      resetBtn.disabled = false;
+      // Unlock AI Highlight once all pages finish rendering
       aiScanBtn.disabled = false;
-      viewer.scrollTop = 0;
     });
 
     // Smooth auto-scroll loop using requestAnimationFrame
