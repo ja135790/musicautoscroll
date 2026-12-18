@@ -377,12 +377,9 @@
 
     // --- AI Highlight Markings Feature ---
     aiScanBtn.addEventListener("click", async () => {
-      let apiKey = localStorage.getItem("gemini_api_key");
-      if (!apiKey) {
-        apiKey = prompt("Paste your Gemini API key (saved privately in your browser only):");
-        if (!apiKey) return;
-        localStorage.setItem("gemini_api_key", apiKey.trim());
-      }
+      const rawKey = prompt("Paste your Gemini API key:");
+      if (!rawKey || !rawKey.trim()) return;
+      const apiKey = rawKey.trim();
 
       const canvases = document.querySelectorAll(".page-canvas");
       if (!canvases.length) return;
