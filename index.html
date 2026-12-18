@@ -394,12 +394,23 @@
           const base64Image = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
 
           const promptText = `
-            Find important performance markings on this sheet music page that a player might miss:
-            dynamics (p, pp, f, ff, cresc., dim., sfz), tempo changes (rall., rit., accel., a tempo),
-            and prominent accidentals (sharps, flats, naturals) or fermatas.
+            Find ONLY important performance markings on this sheet music page:
+            1. Dynamics (p, pp, mp, mf, f, ff, cresc., decresc., dim., sfz, hairpins)
+            2. Tempo changes (rit., rall., accel., a tempo, rubato, metronome markings)
+            3. Articulations & expressions (staccato, accent, marcato, tenuto, fermata)
+            4. In-measure accidentals (sharps, flats, or naturals written directly in front of a note)
+
+            STRICTLY IGNORE and DO NOT highlight:
+            - Clefs (treble, bass, alto)
+            - Key signatures at the start of each line
+            - Time signatures
+            - Chord symbols above the staff (like C7#5, BbMaj7, D7#5)
+            - Notes without accidentals, lyrics, or titles
+
+            If there are none of these markings on the page, return an empty JSON array: []
             Return ONLY a JSON array where each item has:
-            "label": short name (e.g. "forte", "rall."),
-            "box_2d": [ymin, xmin, ymax, xmax] normalized 0 to 1000.
+            "label": short name (e.g. "forte", "rit.", "accent", "C# accidental"),
+            "box_2d": [ymin, xmin, ymax, xmax] normalized 0 to 1000 tightly around the symbol itself.
           `;
 
           const response = await fetch(
