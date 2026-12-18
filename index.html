@@ -454,7 +454,10 @@
           // Clear old boxes if re-scanning
           wrapper.querySelectorAll(".ai-box").forEach(el => el.remove());
 
+          if (!Array.isArray(markings)) continue;
+
           markings.forEach((item) => {
+            if (!item || !Array.isArray(item.box_2d) || item.box_2d.length !== 4) return;
             const [ymin, xmin, ymax, xmax] = item.box_2d;
             const pad = 6; // Makes each highlight box slightly larger & easier to spot
             const top = Math.max(0, ymin - pad);
