@@ -191,7 +191,7 @@
       </div>
 
       <button class="btn" id="playBtn" disabled>▶ Play (3s Count-In)</button>
-      <button class="btn btn-secondary" id="resetBtn" disabled>↺ Top</button>
+      <button class="btn btn-secondary" id="aiScanBtn" disabled>✨ AI Highlight</button>
     </div>
 
     <div class="hint">Press: Space to Play/Pause, Up/Down arrow keys to adjust Speed, and T to go to Top</div>
@@ -253,12 +253,16 @@
         canvas.height = viewport.height;
 
         const ctx = canvas.getContext("2d");
-        await page.render({ canvasContext: ctx, viewport }).promise;
-        viewer.appendChild(canvas);
+        const wrapper = document.createElement("div");
+        wrapper.style.position = "relative";
+        wrapper.style.display = "inline-block";
+        wrapper.appendChild(canvas);
+        viewer.appendChild(wrapper);
       }
 
       playBtn.disabled = false;
       resetBtn.disabled = false;
+      aiScanBtn.disabled = false;
       viewer.scrollTop = 0;
     });
 
@@ -351,6 +355,94 @@
         resetBtn.click();
       }
       
+    });
+    // --- AI Highlight Markings Feature ---
+    const aiScanBtn = document.getElementById("aiScanBtn");
+
+    aiScanBtn.addEventListener("click", async () => {
+      let apiKey = localStorage.getItem("gemini_api_key");
+      if (!apiKey) {
+        apiKey = prompt("Paste your Gemini API key (saved privately in your browser only):");
+        if (!apiKey) return;
+        localStorage.setItem("gemini_api_key", apiKey.trim());
+      }
+
+      const canvases = document.querySelectorAll(".page-canvas");
+      if (!canvases.length) return;
+
+      aiScanBtn.textContent = "⏳ Scanning...";
+      aiScanBtn.disabled = true;
+
+      try {
+        for (const canvas of canvases) {
+          const base64Image = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+
+          const promptText = `
+            Find important performance markings on this sheet music page that a player might miss:
+            dynamics (p, pp, f, ff, cresc., dim., sfz), tempo changes (rall., rit., accel., a tempo),
+            and prominent accidentals (sharps, flats, naturals) or fermatas.
+            Return ONLY a JSON array where each item has:
+            "label": short name (e.g. "forte", "rall."),
+            "box_2d": [ymin, xmin, ymax, xmax] normalized 0 to 1000.
+          `;
+
+          const response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{
+                  parts: [
+                    { text: promptText },
+                    { inline_data: { mime_type: "image/jpeg", data: base64Image } }
+                  ]
+                }],
+                generationConfig: { response_mime_type: "application/json" }
+              })
+            }
+          );
+
+          if (!response.ok) throw new Error("API request failed");
+
+          const data = await response.json();
+          const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) continue;
+
+          const markings = JSON.parse(rawText);
+          const wrapper = canvas.parentElement;
+
+          // Clear old boxes if re-scanning
+          wrapper.querySelectorAll(".ai-box").forEach(el => el.remove());
+
+          markings.forEach((item) => {
+            const [ymin, xmin, ymax, xmax] = item.box_2d;
+            const box = document.createElement("div");
+            box.className = "ai-box";
+            box.title = item.label;
+
+            box.style.position = "absolute";
+            box.style.top = `${ymin / 10}%`;
+            box.style.left = `${xmin / 10}%`;
+            box.style.height = `${(ymax - ymin) / 10}%`;
+            box.style.width = `${(xmax - xmin) / 10}%`;
+            box.style.border = "2px solid #ff4757";
+            box.style.backgroundColor = "rgba(255, 223, 0, 0.28)";
+            box.style.borderRadius = "4px";
+            box.style.pointerEvents = "auto";
+            box.style.cursor = "help";
+
+            wrapper.appendChild(box);
+          });
+        }
+        aiScanBtn.textContent = "✨ Done!";
+      } catch (err) {
+        console.error(err);
+        alert("Could not scan markings. Double-check your API key or internet connection.");
+        aiScanBtn.textContent = "✨ AI Highlight";
+      } finally {
+        aiScanBtn.disabled = false;
+      }
     });
   </script>
 </body>
