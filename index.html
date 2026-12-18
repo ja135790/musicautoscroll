@@ -346,7 +346,11 @@
         e.preventDefault();
         speedSlider.value = Math.max(10, Number(speedSlider.value) - 5);
         speedValue.textContent = `${speedSlider.value} px/s`;
+      } else if (e.code === "KeyT") {
+        e.preventDefault();
+        resetBtn.click();
       }
+      
     });
   </script>
 </body>
